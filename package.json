@@ -1,0 +1,133 @@
+{
+  "name": "urdf-studio",
+  "displayName": "URDF Studio",
+  "description": "Visual URDF Builder & Editor for ROS",
+  "version": "0.1.0",
+  "publisher": "urdf-studio",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "urdf",
+    "ros",
+    "ros2",
+    "robotics",
+    "3d",
+    "editor"
+  ],
+  "icon": "assets/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/urdf-studio/urdf-studio.git"
+  },
+  "main": "./dist/extension/extension.js",
+  "activationEvents": [
+    "onCustomEditor:urdfStudio.editor"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "urdfStudio.newRobot",
+        "title": "URDF Studio: New Robot"
+      },
+      {
+        "command": "urdfStudio.openUrdf",
+        "title": "URDF Studio: Open URDF"
+      },
+      {
+        "command": "urdfStudio.save",
+        "title": "URDF Studio: Save"
+      },
+      {
+        "command": "urdfStudio.export",
+        "title": "URDF Studio: Export"
+      },
+      {
+        "command": "urdfStudio.resetCamera",
+        "title": "URDF Studio: Reset Camera"
+      },
+      {
+        "command": "urdfStudio.exportStlRobot",
+        "title": "URDF Studio: Export STL (Whole Robot)"
+      },
+      {
+        "command": "urdfStudio.exportStlLinks",
+        "title": "URDF Studio: Export STL (Per Link)"
+      }
+    ],
+    "customEditors": [
+      {
+        "viewType": "urdfStudio.editor",
+        "displayName": "URDF Studio",
+        "selector": [
+          {
+            "filenamePattern": "*.urdf"
+          },
+          {
+            "filenamePattern": "*.xacro"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "urdfStudio.save",
+          "when": "activeCustomEditorId == urdfStudio.editor"
+        },
+        {
+          "command": "urdfStudio.export",
+          "when": "activeCustomEditorId == urdfStudio.editor"
+        },
+        {
+          "command": "urdfStudio.resetCamera",
+          "when": "activeCustomEditorId == urdfStudio.editor"
+        },
+        {
+          "command": "urdfStudio.exportStlRobot",
+          "when": "activeCustomEditorId == urdfStudio.editor"
+        },
+        {
+          "command": "urdfStudio.exportStlLinks",
+          "when": "activeCustomEditorId == urdfStudio.editor"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run build",
+    "build": "npm run build:webview && npm run build:extension",
+    "build:extension": "tsc -p tsconfig.extension.json",
+    "build:webview": "vite build",
+    "compile": "npm run build",
+    "watch:extension": "tsc -p tsconfig.extension.json --watch",
+    "watch:webview": "vite build --watch",
+    "lint": "eslint \"src/**/*.{ts,tsx}\"",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\"",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.30",
+    "@types/react": "^18.2.66",
+    "@types/react-dom": "^18.2.22",
+    "@types/three": "^0.162.0",
+    "@types/vscode": "^1.85.0",
+    "@typescript-eslint/eslint-plugin": "^7.4.0",
+    "@typescript-eslint/parser": "^7.4.0",
+    "@vitejs/plugin-react": "^4.2.1",
+    "eslint": "^8.57.0",
+    "fast-xml-parser": "^4.3.6",
+    "prettier": "^3.2.5",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "three": "^0.162.0",
+    "typescript": "^5.4.3",
+    "vite": "^5.2.6"
+  }
+}
