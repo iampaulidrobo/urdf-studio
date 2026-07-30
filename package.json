@@ -2,7 +2,7 @@
   "name": "pauli's-ros-urdf-editor",
   "displayName": "Pauli's ROS URDF Editor",
   "description": "Visual URDF Builder & Editor for ROS",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "pauli",
   "license": "MIT",
   "engines": {
