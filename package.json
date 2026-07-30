@@ -1,9 +1,9 @@
 {
-  "name": "urdf-studio",
-  "displayName": "URDF Studio",
+  "name": "pauli's-ros-urdf-editor",
+  "displayName": "Pauli's ROS URDF Editor",
   "description": "Visual URDF Builder & Editor for ROS",
   "version": "0.1.0",
-  "publisher": "urdf-studio",
+  "publisher": "pauli",
   "license": "MIT",
   "engines": {
     "vscode": "^1.85.0"
@@ -23,7 +23,7 @@
   "icon": "assets/icon.png",
   "repository": {
     "type": "git",
-    "url": "https://github.com/urdf-studio/urdf-studio.git"
+    "url": "https://github.com/iampaulidrobo/urdf-studio.git"
   },
   "main": "./dist/extension/extension.js",
   "activationEvents": [
