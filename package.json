@@ -1,5 +1,5 @@
 {
-  "name": "pauli's-ros-urdf-editor",
+  "name": "pauli-ros-urdf-editor",
   "displayName": "Pauli's ROS URDF Editor",
   "description": "Visual URDF Builder & Editor for ROS",
   "version": "0.1.1",
