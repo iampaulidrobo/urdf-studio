@@ -42,6 +42,7 @@ export class SceneManager {
   private options: SceneOptions;
   private frameId = 0;
   private disposed = false;
+  private resizeObserver?: ResizeObserver;
 
   private currentRobot?: Robot;
   private readonly meshCache = new Map<string, THREE.Object3D>();
@@ -69,6 +70,8 @@ export class SceneManager {
     this.camera.position.set(1.2, -1.2, 1.0);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.domElement.style.width = '100%';
+    this.renderer.domElement.style.height = '100%';
     this.renderer.setSize(width, height);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     container.appendChild(this.renderer.domElement);
@@ -106,6 +109,10 @@ export class SceneManager {
     this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
     window.addEventListener('resize', this.handleResize);
 
+    this.resizeObserver = new ResizeObserver(() => this.handleResize());
+    this.resizeObserver.observe(this.container);
+
+    this.handleResize();
     this.animate();
   }
 

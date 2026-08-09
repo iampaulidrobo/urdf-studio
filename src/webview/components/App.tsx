@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { HostToWebview } from '../../shared/messages';
-import { Robot, Vec3 } from '../../shared/types';
+import { Robot, Vec3, Origin } from '../../shared/types';
 import { generateUrdf } from '../generator/urdfGenerator';
 import { parseUrdf } from '../parser/urdfParser';
 import { validateRobot } from '../validation/validate';
@@ -33,6 +33,9 @@ export function App(): JSX.Element {
   const lastDocText = useRef<string>('');
   const stateRef = useRef<EditorState>(state);
   stateRef.current = state;
+  const prevParseFailed = useRef(false);
+  const prevLinkCount = useRef(0);
+  const initialized = useRef(false);
 
   const liveXml = useMemo(() => generateUrdf(state.robot), [state.robot]);
   const issues = useMemo(() => validateRobot(state.robot), [state.robot]);
@@ -41,10 +44,17 @@ export function App(): JSX.Element {
     try {
       const robot = parseUrdf(text);
       lastDocText.current = generateUrdf(robot);
+      initialized.current = true;
       setParseError(null);
       dispatch({ type: 'setRobot', robot, recordHistory: false });
+      if (prevParseFailed.current || prevLinkCount.current === 0) {
+        setTimeout(() => viewportRef.current?.fitCamera(), 50);
+      }
+      prevParseFailed.current = false;
+      prevLinkCount.current = robot.links.length;
     } catch (err) {
       setParseError(err instanceof Error ? err.message : String(err));
+      prevParseFailed.current = true;
     }
   }, []);
 
@@ -81,6 +91,9 @@ export function App(): JSX.Element {
 
   // Push local model changes back to the document as canonical URDF.
   useEffect(() => {
+    if (!initialized.current) {
+      return;
+    }
     if (liveXml !== lastDocText.current) {
       lastDocText.current = liveXml;
       api.postMessage({ type: 'edit', text: liveXml });
@@ -98,6 +111,41 @@ export function App(): JSX.Element {
     [select]
   );
 
+  const transformOrigin = useCallback(
+    (origin: Origin, position: THREE.Vector3, quaternion: THREE.Quaternion): Origin => {
+      const xyz = new THREE.Vector3(origin.xyz[0], origin.xyz[1], origin.xyz[2]);
+      xyz.applyQuaternion(quaternion).add(position);
+      const originQuat = new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(origin.rpy[0], origin.rpy[1], origin.rpy[2], 'ZYX')
+      );
+      const combinedQuat = quaternion.clone().multiply(originQuat);
+      const rpyEuler = new THREE.Euler().setFromQuaternion(combinedQuat, 'ZYX');
+      return {
+        xyz: [xyz.x, xyz.y, xyz.z],
+        rpy: [rpyEuler.x, rpyEuler.y, rpyEuler.z]
+      };
+    },
+    []
+  );
+
+  const gatherDescendantLinks = useCallback((robot: Robot, rootName: string): Set<string> => {
+    const descendants = new Set<string>();
+    const queue = [rootName];
+    while (queue.length > 0) {
+      const parent = queue.shift();
+      if (!parent) {
+        continue;
+      }
+      for (const joint of robot.joints) {
+        if (joint.parent === parent && !descendants.has(joint.child)) {
+          descendants.add(joint.child);
+          queue.push(joint.child);
+        }
+      }
+    }
+    return descendants;
+  }, []);
+
   const onTransformEnd = useCallback(
     (linkId: string, position: THREE.Vector3, quaternion: THREE.Quaternion) => {
       const robot = stateRef.current.robot;
@@ -105,25 +153,46 @@ export function App(): JSX.Element {
       if (!link) {
         return;
       }
-      const euler = new THREE.Euler().setFromQuaternion(quaternion, 'ZYX');
-      const xyz: Vec3 = [position.x, position.y, position.z];
-      const rpy: Vec3 = [euler.x, euler.y, euler.z];
       const joint = robot.joints.find((j) => j.child === link.name);
       if (joint) {
+        const euler = new THREE.Euler().setFromQuaternion(quaternion, 'ZYX');
+        const xyz: Vec3 = [position.x, position.y, position.z];
+        const rpy: Vec3 = [euler.x, euler.y, euler.z];
         dispatch({
           type: 'updateJoint',
           id: joint.id,
           joint: { ...joint, origin: { xyz, rpy } }
         });
-      } else {
-        const next = JSON.parse(JSON.stringify(link));
-        if (next.visuals[0]) {
-          next.visuals[0].origin = { xyz, rpy };
-        }
-        dispatch({ type: 'updateLink', id: link.id, link: next });
+        return;
       }
+
+      const nextLink = JSON.parse(JSON.stringify(link)) as typeof link;
+      nextLink.visuals = nextLink.visuals.map((visual) => ({
+        ...visual,
+        origin: transformOrigin(visual.origin, position, quaternion)
+      }));
+      nextLink.collisions = nextLink.collisions.map((collision) => ({
+        ...collision,
+        origin: transformOrigin(collision.origin, position, quaternion)
+      }));
+      const descendants = gatherDescendantLinks(robot, link.name);
+      const joints = robot.joints.map((j) =>
+        j.parent === link.name || descendants.has(j.parent)
+          ? { ...j, origin: transformOrigin(j.origin, position, quaternion) }
+          : j
+      );
+
+      dispatch({
+        type: 'setRobot',
+        robot: {
+          ...robot,
+          links: robot.links.map((l) => (l.id === link.id ? nextLink : l)),
+          joints
+        },
+        recordHistory: true
+      });
     },
-    []
+    [gatherDescendantLinks, transformOrigin]
   );
 
   const onXmlEdit = useCallback((text: string) => {
@@ -133,8 +202,14 @@ export function App(): JSX.Element {
       const robot = parseUrdf(text);
       setParseError(null);
       dispatch({ type: 'setRobot', robot, recordHistory: true });
+      if (prevParseFailed.current || prevLinkCount.current === 0) {
+        setTimeout(() => viewportRef.current?.fitCamera(), 50);
+      }
+      prevParseFailed.current = false;
+      prevLinkCount.current = robot.links.length;
     } catch (err) {
       setParseError(err instanceof Error ? err.message : String(err));
+      prevParseFailed.current = true;
     }
   }, []);
 

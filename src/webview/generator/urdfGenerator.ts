@@ -24,6 +24,11 @@ function vec(v: Vec3): string {
   return `${n(v[0])} ${n(v[1])} ${n(v[2])}`;
 }
 
+function basename(filename: string): string {
+  const separators = filename.replace(/\\/g, '/').split('/');
+  return separators[separators.length - 1] ?? filename;
+}
+
 function esc(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -76,7 +81,7 @@ function writeGeometry(w: Writer, geometry: Geometry): void {
       w.selfClose(`sphere radius="${n(geometry.radius)}"`);
       break;
     case 'mesh':
-      w.selfClose(`mesh filename="${esc(geometry.filename)}" scale="${vec(geometry.scale)}"`);
+      w.selfClose(`mesh filename="${esc(basename(geometry.filename))}" scale="${vec(geometry.scale)}"`);
       break;
   }
   w.close('geometry');

@@ -98,9 +98,13 @@ function buildLinkContent(
   selectable: THREE.Object3D[],
   options: BuildOptions
 ): void {
+  const visualSources = link.visuals.map((v) => ({ origin: v.origin, geometry: v.geometry, material: v.material }));
+  const collisionSources = link.collisions.map((c) => ({ origin: c.origin, geometry: c.geometry, material: undefined }));
   const sources = options.showCollision
-    ? link.collisions.map((c) => ({ origin: c.origin, geometry: c.geometry, material: undefined }))
-    : link.visuals.map((v) => ({ origin: v.origin, geometry: v.geometry, material: v.material }));
+    ? collisionSources
+    : visualSources.length > 0
+    ? visualSources
+    : collisionSources;
 
   for (const source of sources) {
     if (source.geometry.type === 'mesh') {
