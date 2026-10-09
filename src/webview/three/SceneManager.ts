@@ -2,7 +2,13 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { Robot } from '../../shared/types';
-import { BuiltRobot, MeshProvider, buildRobot } from './buildRobot';
+import {
+  BuiltRobot,
+  MeshProvider,
+  buildRobot,
+  MEASURE_HANDLE_COLOR,
+  MEASURE_HANDLE_PICKED_COLOR
+} from './buildRobot';
 import { loadMeshObject } from './meshLoader';
 import { linksToStl, robotToStl } from './stlExport';
 import { StlFile } from '../../shared/messages';
@@ -13,12 +19,23 @@ export interface SceneOptions {
   showGrid: boolean;
   wireframe: boolean;
   showCollision: boolean;
+  showFrames: boolean;
 }
 
 export interface SceneCallbacks {
   onSelectLink: (linkId: string | null) => void;
   onTransformEnd: (linkId: string, position: THREE.Vector3, quaternion: THREE.Quaternion) => void;
   onDraggingChanged: (dragging: boolean) => void;
+  onMeasureChange: (result: MeasureResult | null) => void;
+}
+
+/** Result of the frame-to-frame measure tool; `toName`/`distance`/`delta` are
+ * null while only the first frame has been picked. */
+export interface MeasureResult {
+  fromName: string;
+  toName: string | null;
+  distance: number | null;
+  delta: { x: number; y: number; z: number } | null;
 }
 
 /**
@@ -43,6 +60,10 @@ export class SceneManager {
   private frameId = 0;
   private disposed = false;
   private resizeObserver?: ResizeObserver;
+
+  private measureActive = false;
+  private measureLinkIds: string[] = [];
+  private measureLine?: THREE.Line;
 
   private currentRobot?: Robot;
   private readonly meshCache = new Map<string, THREE.Object3D>();
@@ -136,6 +157,16 @@ export class SceneManager {
     this.pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointer, this.camera);
 
+    if (this.measureActive) {
+      const handles = this.built?.measureHandles ?? [];
+      const hits = this.raycaster.intersectObjects(handles, false);
+      const linkId = hits[0]?.object.userData.linkId as string | undefined;
+      if (linkId) {
+        this.pickMeasurePoint(linkId);
+      }
+      return;
+    }
+
     const targets = this.built?.selectable ?? [];
     const hits = this.raycaster.intersectObjects(targets, false);
     if (hits.length > 0) {
@@ -196,11 +227,16 @@ export class SceneManager {
     this.built = buildRobot(this.currentRobot, {
       showCollision: this.options.showCollision,
       wireframe: this.options.wireframe,
-      meshProvider: this.meshProvider
+      meshProvider: this.meshProvider,
+      showFrames: this.options.showFrames,
+      measureActive: this.measureActive
     });
     this.scene.add(this.built.group);
     // Re-apply selection to the freshly built graph.
     this.applySelection(this.selectedId);
+    // Drop picks for links that no longer exist, then redraw the measure line.
+    this.measureLinkIds = this.measureLinkIds.filter((id) => this.built!.linkFrames.has(id));
+    this.updateMeasureVisual();
   }
 
   private ensureMesh(filename: string): void {
@@ -263,6 +299,104 @@ export class SceneManager {
   public setTransformEnabled(enabled: boolean): void {
     this.transform.enabled = enabled;
     this.transform.visible = enabled && this.selectedId !== null;
+  }
+
+  /** Enable/disable the click-two-frames measure tool; disables the transform gizmo while active. */
+  public setMeasureActive(active: boolean): void {
+    if (this.measureActive === active) {
+      return;
+    }
+    this.measureActive = active;
+    this.setTransformEnabled(!active);
+    if (!active) {
+      this.measureLinkIds = [];
+    }
+    this.rebuild();
+  }
+
+  /** Clear the current measure-tool picks without leaving measure mode. */
+  public clearMeasurement(): void {
+    this.measureLinkIds = [];
+    this.updateMeasureVisual();
+  }
+
+  private pickMeasurePoint(linkId: string): void {
+    if (this.measureLinkIds.length >= 2) {
+      this.measureLinkIds = [];
+    }
+    if (this.measureLinkIds[0] === linkId) {
+      return;
+    }
+    this.measureLinkIds = [...this.measureLinkIds, linkId];
+    this.updateMeasureVisual();
+  }
+
+  private updateMeasureVisual(): void {
+    if (this.measureLine) {
+      this.scene.remove(this.measureLine);
+      this.measureLine.geometry.dispose();
+      (this.measureLine.material as THREE.Material).dispose();
+      this.measureLine = undefined;
+    }
+
+    for (const handle of this.built?.measureHandles ?? []) {
+      const material = (handle as THREE.Mesh).material as THREE.MeshBasicMaterial;
+      const picked = this.measureLinkIds.includes(handle.userData.linkId as string);
+      material.color.set(picked ? MEASURE_HANDLE_PICKED_COLOR : MEASURE_HANDLE_COLOR);
+    }
+
+    if (this.measureLinkIds.length === 2 && this.built) {
+      const a = this.built.linkFrames.get(this.measureLinkIds[0])?.getWorldPosition(new THREE.Vector3());
+      const b = this.built.linkFrames.get(this.measureLinkIds[1])?.getWorldPosition(new THREE.Vector3());
+      if (a && b) {
+        const geometry = new THREE.BufferGeometry().setFromPoints([a, b]);
+        const material = new THREE.LineDashedMaterial({
+          color: MEASURE_HANDLE_PICKED_COLOR,
+          dashSize: 0.03,
+          gapSize: 0.02,
+          depthTest: false
+        });
+        const line = new THREE.Line(geometry, material);
+        line.computeLineDistances();
+        line.renderOrder = 999;
+        this.scene.add(line);
+        this.measureLine = line;
+      }
+    }
+
+    this.emitMeasure();
+  }
+
+  private emitMeasure(): void {
+    if (this.measureLinkIds.length === 0 || !this.currentRobot) {
+      this.callbacks.onMeasureChange(null);
+      return;
+    }
+    const nameOf = (id: string): string =>
+      this.currentRobot!.links.find((l) => l.id === id)?.name ?? id;
+
+    if (this.measureLinkIds.length === 1) {
+      this.callbacks.onMeasureChange({
+        fromName: nameOf(this.measureLinkIds[0]),
+        toName: null,
+        distance: null,
+        delta: null
+      });
+      return;
+    }
+
+    const a = this.built?.linkFrames.get(this.measureLinkIds[0])?.getWorldPosition(new THREE.Vector3());
+    const b = this.built?.linkFrames.get(this.measureLinkIds[1])?.getWorldPosition(new THREE.Vector3());
+    if (!a || !b) {
+      this.callbacks.onMeasureChange(null);
+      return;
+    }
+    this.callbacks.onMeasureChange({
+      fromName: nameOf(this.measureLinkIds[0]),
+      toName: nameOf(this.measureLinkIds[1]),
+      distance: a.distanceTo(b),
+      delta: { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }
+    });
   }
 
   public resetCamera(): void {
@@ -329,6 +463,11 @@ export class SceneManager {
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
     this.transform.dispose();
     this.orbit.dispose();
+    if (this.measureLine) {
+      this.scene.remove(this.measureLine);
+      this.measureLine.geometry.dispose();
+      (this.measureLine.material as THREE.Material).dispose();
+    }
     if (this.built) {
       this.disposeGroup(this.built.group);
     }

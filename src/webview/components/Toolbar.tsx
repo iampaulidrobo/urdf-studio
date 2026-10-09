@@ -19,6 +19,10 @@ interface ToolbarProps {
   onToggleWireframe: () => void;
   showCollision: boolean;
   onToggleCollision: () => void;
+  showFrames: boolean;
+  onToggleFrames: () => void;
+  measureActive: boolean;
+  onToggleMeasure: () => void;
   onFit: () => void;
   onReset: () => void;
   onExportStlRobot: () => void;
@@ -88,6 +92,20 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
         </button>
         <button className={props.showCollision ? 'active' : ''} onClick={props.onToggleCollision}>
           Collision
+        </button>
+        <button
+          className={props.showFrames ? 'active' : ''}
+          onClick={props.onToggleFrames}
+          title="Show a coordinate-axes gizmo at every link frame (TF-style)"
+        >
+          Frames
+        </button>
+        <button
+          className={props.measureActive ? 'active' : ''}
+          onClick={props.onToggleMeasure}
+          title="Click two link frames to measure the distance between them"
+        >
+          Measure
         </button>
         <button onClick={props.onFit}>Fit</button>
         <button onClick={props.onReset}>Reset Cam</button>

@@ -7,6 +7,8 @@ export interface BuiltRobot {
   linkFrames: Map<string, THREE.Object3D>;
   /** All selectable meshes, tagged with userData.linkId. */
   selectable: THREE.Object3D[];
+  /** Clickable frame-origin markers used by the measure tool, tagged with userData.linkId. */
+  measureHandles: THREE.Object3D[];
 }
 
 /**
@@ -59,6 +61,33 @@ interface BuildOptions {
    * async side effects never leak into exported geometry.
    */
   skipUnresolvedMeshes?: boolean;
+  /** When true, draw an RGB axes gizmo at every link's frame (TF-style display). */
+  showFrames?: boolean;
+  /** When true, add a clickable marker at every link's frame origin for the measure tool. */
+  measureActive?: boolean;
+}
+
+/** Size (metres) of the per-link axes gizmo drawn when `showFrames` is enabled. */
+const FRAME_AXES_SIZE = 0.08;
+
+/** Radius (metres) of the clickable frame-origin marker used by the measure tool. */
+const MEASURE_HANDLE_RADIUS = 0.02;
+export const MEASURE_HANDLE_COLOR = 0xffcc00;
+export const MEASURE_HANDLE_PICKED_COLOR = 0x22ff88;
+
+function makeMeasureHandle(linkId: string): THREE.Mesh {
+  const geo = new THREE.SphereGeometry(MEASURE_HANDLE_RADIUS, 16, 12);
+  const mat = new THREE.MeshBasicMaterial({
+    color: MEASURE_HANDLE_COLOR,
+    transparent: true,
+    opacity: 0.9,
+    depthTest: false
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.renderOrder = 998;
+  mesh.userData.linkId = linkId;
+  mesh.userData.isMeasureHandle = true;
+  return mesh;
 }
 
 interface Appearance {
@@ -198,6 +227,7 @@ export function buildRobot(robot: Robot, options: BuildOptions): BuiltRobot {
   const group = new THREE.Group();
   const linkFrames = new Map<string, THREE.Object3D>();
   const selectable: THREE.Object3D[] = [];
+  const measureHandles: THREE.Object3D[] = [];
 
   const linkByName = new Map(robot.links.map((l) => [l.name, l]));
   const childNames = new Set(robot.joints.map((j) => j.child));
@@ -209,6 +239,14 @@ export function buildRobot(robot: Robot, options: BuildOptions): BuiltRobot {
     frame.userData.linkId = link.id;
     linkFrames.set(link.id, frame);
     buildLinkContent(link, frame, selectable, options);
+    if (options.showFrames) {
+      frame.add(new THREE.AxesHelper(FRAME_AXES_SIZE));
+    }
+    if (options.measureActive) {
+      const handle = makeMeasureHandle(link.id);
+      frame.add(handle);
+      measureHandles.push(handle);
+    }
   }
 
   // Nest child frames under their parent according to joints.
@@ -237,5 +275,5 @@ export function buildRobot(robot: Robot, options: BuildOptions): BuiltRobot {
     }
   }
 
-  return { group, linkFrames, selectable };
+  return { group, linkFrames, selectable, measureHandles };
 }

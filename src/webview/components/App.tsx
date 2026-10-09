@@ -22,10 +22,12 @@ const EMPTY_ROBOT: Robot = { name: 'robot', links: [], joints: [], materials: []
 export function App(): JSX.Element {
   const [state, dispatch] = useReducer(reducer, initialState(EMPTY_ROBOT));
   const [transformMode, setTransformMode] = useState<TransformMode>('translate');
+  const [measureActive, setMeasureActive] = useState(false);
   const [options, setOptions] = useState<SceneOptions>({
     showGrid: true,
     wireframe: false,
-    showCollision: false
+    showCollision: false,
+    showFrames: false
   });
   const [parseError, setParseError] = useState<string | null>(null);
 
@@ -259,6 +261,7 @@ export function App(): JSX.Element {
       selectedLinkId={state.selection.kind === 'link' ? state.selection.id : null}
       options={options}
       transformMode={transformMode}
+      measureActive={measureActive}
       onSelectLink={onSelectLink}
       onTransformEnd={onTransformEnd}
     />
@@ -313,6 +316,10 @@ export function App(): JSX.Element {
         onToggleWireframe={() => setOptions((o) => ({ ...o, wireframe: !o.wireframe }))}
         showCollision={options.showCollision}
         onToggleCollision={() => setOptions((o) => ({ ...o, showCollision: !o.showCollision }))}
+        showFrames={options.showFrames}
+        onToggleFrames={() => setOptions((o) => ({ ...o, showFrames: !o.showFrames }))}
+        measureActive={measureActive}
+        onToggleMeasure={() => setMeasureActive((m) => !m)}
         onFit={() => viewportRef.current?.fitCamera()}
         onReset={() => viewportRef.current?.resetCamera()}
         onExportStlRobot={exportRobotStl}

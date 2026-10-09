@@ -71,4 +71,9 @@ Refresh the tree after editing if needed.
 Issues and pull requests are welcome.
 
 GitHub:
-https://github.com/...
+https://github.com/iampaulidrobo/urdf-studio
+
+
+## Video Demonstration
+
+[Watch the video demonstration](https://www.youtube.com/watch?v=YQvsXWkCBnQ&t=14s)
